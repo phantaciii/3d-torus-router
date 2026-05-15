@@ -1,10 +1,7 @@
 import { useStore } from '../store';
 import type { Coord3D, MulticastTreeNode } from '../core/types';
 import { computeRouterLocal } from '../core/router-local';
-
-function coordStr(c: Coord3D): string {
-  return `(${c.x},${c.y},${c.z})`;
-}
+import { displayCoord } from '../core/display';
 
 function destBits(dest: number): string {
   return '0b' + dest.toString(2).padStart(7, '0');
@@ -40,7 +37,7 @@ function P2PDebug() {
                 }`}
               >
                 <td className="py-0.5 text-gray-500">{i}</td>
-                <td className="font-mono">{coordStr(step.node)}</td>
+                <td className="font-mono">{displayCoord(step.node)}</td>
                 <td className="text-gray-400">{step.inPort}</td>
                 <td className="text-blue-400">{step.direction}</td>
                 <td className="font-mono text-purple-400">{destBits(result.dest)}</td>
@@ -104,7 +101,7 @@ function MulticastDebug() {
           {rows.map((row, i) => (
             <tr key={i} className="border-b border-gray-800">
               <td className="py-0.5 font-mono">
-                <span style={{ paddingLeft: row.depth * 8 }}>{coordStr(row.node)}</span>
+                <span style={{ paddingLeft: row.depth * 8 }}>{displayCoord(row.node)}</span>
               </td>
               <td className="text-gray-400">{row.inPort}</td>
               <td className="font-mono text-purple-400">{destBits(row.dest)}</td>

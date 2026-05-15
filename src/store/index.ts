@@ -170,14 +170,14 @@ interface Preset {
 export const PRESETS: Record<string, Preset> = {
   'distance2-tie': {
     label: 'Distance-2 Tie (X)',
-    description: 'src=(0,0,0) dst=(2,0,0): tie-break always goes East (positive), not West',
+    description: 'src=(0,0,0) dst=(0,0,2): tie-break always goes East (positive), not West',
     mode: 'p2p',
     src: { x: 0, y: 0, z: 0 },
     dst: { x: 2, y: 0, z: 0 },
   },
   'wrap-dateline': {
     label: 'Wrap + Dateline',
-    description: 'src=(0,0,0) dst=(3,0,0): wraps West, crosses dateline, VC0→VC1',
+    description: 'src=(0,0,0) dst=(0,0,3): wraps West, crosses dateline, VC0→VC1',
     mode: 'p2p',
     src: { x: 0, y: 0, z: 0 },
     dst: { x: 3, y: 0, z: 0 },

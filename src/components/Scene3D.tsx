@@ -93,7 +93,7 @@ function NodeSphere({ node, onClick }: { node: TopoNode; onClick: (coord: Coord3
       {hovered && (
         <Html distanceFactor={10} style={{ pointerEvents: 'none' }}>
           <div className="bg-gray-900 text-white px-2 py-1 rounded text-xs whitespace-nowrap border border-gray-600">
-            ({node.coord.x},{node.coord.y},{node.coord.z}) ID:{node.gid}
+            ({node.coord.z},{node.coord.y},{node.coord.x}) ID:{node.gid}
           </div>
         </Html>
       )}
@@ -223,7 +223,7 @@ function MulticastTreeLines() {
       fanoutLabels.push({
         pos: coordToPosition(node.node),
         count: node.children.length,
-        coord: `(${node.node.x},${node.node.y},${node.node.z})`,
+        coord: `(${node.node.z},${node.node.y},${node.node.x})`,
       });
     }
     for (const child of node.children) {
@@ -296,6 +296,81 @@ function AnimatedPlayback() {
   return null;
 }
 
+function CoordAxes() {
+  const gridEnd = 7.5; // 3 * SPACING(2.5)
+  const axisStart = -1.2;
+  const axisEnd = gridEnd + 1.2;
+  const origin: [number, number, number] = [axisStart, axisStart, axisStart];
+
+  // Generate wrap-around arc points (semicircle from gridEnd back to 0)
+  const arcPoints = (dim: 'x' | 'y' | 'z'): [number, number, number][] => {
+    const pts: [number, number, number][] = [];
+    const segs = 24;
+    const radius = gridEnd / 2;
+    const cx = gridEnd / 2; // center of arc along the axis
+    const bulge = 2.0; // how far the arc extends outside the grid
+    for (let i = 0; i <= segs; i++) {
+      const t = (i / segs) * Math.PI; // 0 to PI
+      const along = cx + radius * Math.cos(t); // gridEnd -> 0
+      const out = -bulge * Math.sin(t); // curves outward (negative side)
+      if (dim === 'x') pts.push([along, out, 0]);
+      else if (dim === 'y') pts.push([0, along, out]);
+      else pts.push([0, out, along]);
+    }
+    return pts;
+  };
+
+  return (
+    <>
+      {/* Axis lines */}
+      <Line points={[origin, [axisEnd, axisStart, axisStart]]} color="#ef4444" lineWidth={4} />
+      <Line points={[origin, [axisStart, axisEnd, axisStart]]} color="#22c55e" lineWidth={4} />
+      <Line points={[origin, [axisStart, axisStart, axisEnd]]} color="#3b82f6" lineWidth={4} />
+
+      {/* Arrowhead cones */}
+      <mesh position={[axisEnd, axisStart, axisStart]} rotation={[0, 0, -Math.PI / 2]}>
+        <coneGeometry args={[0.15, 0.5, 8]} />
+        <meshBasicMaterial color="#ef4444" />
+      </mesh>
+      <mesh position={[axisStart, axisEnd, axisStart]}>
+        <coneGeometry args={[0.15, 0.5, 8]} />
+        <meshBasicMaterial color="#22c55e" />
+      </mesh>
+      <mesh position={[axisStart, axisStart, axisEnd]} rotation={[Math.PI / 2, 0, 0]}>
+        <coneGeometry args={[0.15, 0.5, 8]} />
+        <meshBasicMaterial color="#3b82f6" />
+      </mesh>
+
+      {/* Axis labels */}
+      <Html position={[axisEnd + 0.5, axisStart, axisStart]} distanceFactor={12} style={{ pointerEvents: 'none' }}>
+        <span className="text-red-400 text-sm font-bold drop-shadow-lg">X (E/W)</span>
+      </Html>
+      <Html position={[axisStart, axisEnd + 0.5, axisStart]} distanceFactor={12} style={{ pointerEvents: 'none' }}>
+        <span className="text-green-400 text-sm font-bold drop-shadow-lg">Y (N/S)</span>
+      </Html>
+      <Html position={[axisStart, axisStart, axisEnd + 0.5]} distanceFactor={12} style={{ pointerEvents: 'none' }}>
+        <span className="text-blue-400 text-sm font-bold drop-shadow-lg">Z (U/D)</span>
+      </Html>
+
+      {/* Torus wrap-around arcs */}
+      <Line points={arcPoints('x')} color="#ef4444" lineWidth={2} dashed dashSize={0.2} gapSize={0.15} />
+      <Line points={arcPoints('y')} color="#22c55e" lineWidth={2} dashed dashSize={0.2} gapSize={0.15} />
+      <Line points={arcPoints('z')} color="#3b82f6" lineWidth={2} dashed dashSize={0.2} gapSize={0.15} />
+
+      {/* Wrap arrow labels */}
+      <Html position={[gridEnd / 2, -2.2, 0]} distanceFactor={14} style={{ pointerEvents: 'none' }}>
+        <span className="text-red-400/70 text-[10px]">X torus</span>
+      </Html>
+      <Html position={[0, gridEnd / 2, -2.2]} distanceFactor={14} style={{ pointerEvents: 'none' }}>
+        <span className="text-green-400/70 text-[10px]">Y torus</span>
+      </Html>
+      <Html position={[0, -2.2, gridEnd / 2]} distanceFactor={14} style={{ pointerEvents: 'none' }}>
+        <span className="text-blue-400/70 text-[10px]">Z torus</span>
+      </Html>
+    </>
+  );
+}
+
 export default function Scene3D() {
   const nodes = useMemo(() => generateNodes(), []);
   const links = useMemo(() => generateLinks(), []);
@@ -330,6 +405,7 @@ export default function Scene3D() {
         ))}
         {mode === 'p2p' && <P2PPathLines />}
         {mode === 'multicast' && <MulticastTreeLines />}
+        <CoordAxes />
       </group>
 
       <AnimatedPlayback />

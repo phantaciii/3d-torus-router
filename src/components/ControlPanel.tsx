@@ -1,9 +1,10 @@
 import { useStore, PRESETS } from '../store';
 import type { Coord3D } from '../core/types';
 import { coordToGlobalId } from '../core/types';
+import { displayCoord } from '../core/display';
 
 function coordStr(c: Coord3D | null): string {
-  return c ? `(${c.x},${c.y},${c.z})` : '-';
+  return c ? displayCoord(c) : '-';
 }
 
 function ModeSelector() {
@@ -199,7 +200,7 @@ function MaskGrid() {
                         isSet ? 'bg-orange-700 text-orange-200' :
                         'bg-gray-700 text-gray-400 hover:bg-gray-600'
                       }`}
-                      title={`(${x},${y},${z}) ID:${gid}`}
+                      title={`(${z},${y},${x}) ID:${gid}`}
                     >
                       {gid}
                     </button>

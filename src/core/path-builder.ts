@@ -2,8 +2,8 @@
  * Path and tree builder layer.
  * Calls computeRouterLocal hop-by-hop to build end-to-end paths/trees.
  */
+import type { Coord3D, Port, Direction, RouteStep, MulticastTreeNode, MulticastTreeEdge } from './types';
 import {
-  Coord3D, Port, Direction, RouteStep, MulticastTreeNode, MulticastTreeEdge,
   NOC_SIZE, DEST_LOCAL, DEST_DOWN, DEST_UP,
   DEST_NORTH, DEST_WEST, DEST_SOUTH, DEST_EAST,
   destBitToPort, portToDirection,

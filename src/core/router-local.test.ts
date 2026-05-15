@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { computeRouterLocal, getInjectionVC } from './router-local';
 import { computeP2PRoute, computeMulticastTree } from './path-builder';
 import {
-  Coord3D, NOC_SIZE, TOTAL_NODES,
+  TOTAL_NODES,
   DEST_LOCAL, DEST_DOWN, DEST_UP, DEST_NORTH, DEST_WEST, DEST_SOUTH, DEST_EAST,
   coordToGlobalId, globalIdToCoord,
 } from './types';

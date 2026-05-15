@@ -3,8 +3,8 @@
  * Mirrors RC.sv combinational logic exactly.
  * This is the primary correctness boundary.
  */
+import type { Coord3D, Port, RouterLocalResult } from './types';
 import {
-  Coord3D, Port, RouterLocalResult,
   NOC_SIZE, DEST_LOCAL, DEST_DOWN, DEST_UP,
   DEST_NORTH, DEST_WEST, DEST_SOUTH, DEST_EAST,
   coordToGlobalId,

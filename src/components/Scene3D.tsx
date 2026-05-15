@@ -1,0 +1,296 @@
+import { useRef, useMemo, useState, useCallback } from 'react';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { OrbitControls, Html, Line } from '@react-three/drei';
+import * as THREE from 'three';
+import { useStore } from '../store';
+import type { Coord3D } from '../core/types';
+import { coordToGlobalId } from '../core/types';
+import {
+  generateNodes, generateLinks, coordToPosition, getCenter,
+  type TopoNode, type TopoLink,
+} from './topology';
+
+function coordsEqual(a: Coord3D, b: Coord3D): boolean {
+  return a.x === b.x && a.y === b.y && a.z === b.z;
+}
+
+function getNodeColor(
+  coord: Coord3D,
+  mode: string,
+  p2pSrc: Coord3D | null,
+  p2pDst: Coord3D | null,
+  mcastSrc: Coord3D | null,
+  mcastMask: bigint,
+  isOnPath: boolean,
+  isOnTree: boolean,
+): string {
+  if (mode === 'p2p') {
+    if (p2pSrc && coordsEqual(coord, p2pSrc)) return '#22c55e'; // green
+    if (p2pDst && coordsEqual(coord, p2pDst)) return '#ef4444'; // red
+    if (isOnPath) return '#3b82f6'; // blue
+  } else {
+    if (mcastSrc && coordsEqual(coord, mcastSrc)) return '#22c55e'; // green
+    const gid = coordToGlobalId(coord);
+    if ((mcastMask >> BigInt(gid)) & 1n) return '#f97316'; // orange (destination)
+    if (isOnTree) return '#f59e0b'; // amber (transit)
+  }
+  return '#6b7280'; // gray default
+}
+
+function NodeSphere({ node, onClick }: { node: TopoNode; onClick: (coord: Coord3D) => void }) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const [hovered, setHovered] = useState(false);
+
+  const store = useStore();
+  const { mode, p2pSrc, p2pDst, p2pRoute, mcastSrc, mcastMask, mcastTree, hoveredNode, playbackStep } = store;
+
+  const isOnPath = useMemo(() => {
+    if (mode !== 'p2p' || !p2pRoute) return false;
+    if (playbackStep >= 0) {
+      return p2pRoute.slice(0, playbackStep + 1).some(s => coordsEqual(s.node, node.coord));
+    }
+    return p2pRoute.some(s => coordsEqual(s.node, node.coord));
+  }, [mode, p2pRoute, node.coord, playbackStep]);
+
+  const isOnTree = useMemo(() => {
+    if (mode !== 'multicast' || !mcastTree) return false;
+    function check(n: typeof mcastTree): boolean {
+      if (!n) return false;
+      if (coordsEqual(n.node, node.coord)) return true;
+      return n.children.some(c => check(c.target));
+    }
+    return check(mcastTree);
+  }, [mode, mcastTree, node.coord]);
+
+  const color = getNodeColor(node.coord, mode, p2pSrc, p2pDst, mcastSrc, mcastMask, isOnPath, isOnTree);
+
+  const isHovered = hoveredNode && coordsEqual(hoveredNode, node.coord);
+  const scale = hovered || isHovered ? 1.3 : 1;
+
+  const handlePointerEnter = useCallback(() => {
+    setHovered(true);
+    store.setHoveredNode(node.coord);
+    document.body.style.cursor = 'pointer';
+  }, [node.coord, store]);
+
+  const handlePointerLeave = useCallback(() => {
+    setHovered(false);
+    store.setHoveredNode(null);
+    document.body.style.cursor = 'default';
+  }, [store]);
+
+  return (
+    <mesh
+      ref={meshRef}
+      position={node.position}
+      scale={scale}
+      onClick={(e) => { e.stopPropagation(); onClick(node.coord); }}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
+    >
+      <sphereGeometry args={[0.25, 16, 16]} />
+      <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.3} />
+      {hovered && (
+        <Html distanceFactor={10} style={{ pointerEvents: 'none' }}>
+          <div className="bg-gray-900 text-white px-2 py-1 rounded text-xs whitespace-nowrap border border-gray-600">
+            ({node.coord.x},{node.coord.y},{node.coord.z}) ID:{node.gid}
+          </div>
+        </Html>
+      )}
+    </mesh>
+  );
+}
+
+function LinkLine({ link }: { link: TopoLink }) {
+  const showWrapLinks = useStore(s => s.showWrapLinks);
+
+  if (link.isWrap && !showWrapLinks) return null;
+
+  const fromPos = coordToPosition(link.from);
+  const toPos = coordToPosition(link.to);
+
+  if (link.isWrap) {
+    // For wrap links, draw a curved line going outside the grid
+    const mid = [
+      (fromPos[0] + toPos[0]) / 2,
+      (fromPos[1] + toPos[1]) / 2,
+      (fromPos[2] + toPos[2]) / 2,
+    ] as [number, number, number];
+
+    // Push the midpoint outward
+    const offset = 1.5;
+    if (link.dimension === 'x') mid[0] = (fromPos[0] > toPos[0]) ? fromPos[0] + offset : toPos[0] + offset;
+    if (link.dimension === 'y') mid[1] = (fromPos[1] > toPos[1]) ? fromPos[1] + offset : toPos[1] + offset;
+    if (link.dimension === 'z') mid[2] = (fromPos[2] > toPos[2]) ? fromPos[2] + offset : toPos[2] + offset;
+
+    return (
+      <Line
+        points={[fromPos, mid, toPos]}
+        color="#f59e0b"
+        lineWidth={1}
+        dashed
+        dashSize={0.15}
+        gapSize={0.1}
+      />
+    );
+  }
+
+  return (
+    <Line
+      points={[fromPos, toPos]}
+      color="#4b5563"
+      lineWidth={1}
+    />
+  );
+}
+
+function P2PPathLines() {
+  const { p2pRoute, playbackStep } = useStore();
+  if (!p2pRoute || p2pRoute.length < 2) return null;
+
+  const visibleSteps = playbackStep >= 0
+    ? p2pRoute.slice(0, playbackStep + 1)
+    : p2pRoute;
+
+  const points: [number, number, number][] = visibleSteps.map(s => coordToPosition(s.node));
+
+  return (
+    <>
+      <Line points={points} color="#3b82f6" lineWidth={3} />
+      {visibleSteps.map((step, i) => {
+        if (step.direction === 'Local') return null;
+        const pos = coordToPosition(step.node);
+        return (
+          <Html key={i} position={pos} distanceFactor={12} style={{ pointerEvents: 'none' }}>
+            <div className="text-blue-400 text-xs font-bold bg-gray-900/80 px-1 rounded">
+              {step.direction}
+              {step.datelineCrossed && <span className="text-yellow-400 ml-1">DL</span>}
+            </div>
+          </Html>
+        );
+      })}
+      {/* Show VC transitions */}
+      {visibleSteps.map((step, i) => {
+        if (step.vcBefore !== step.vcAfter) {
+          const pos = coordToPosition(step.node);
+          return (
+            <Html key={`vc-${i}`} position={[pos[0], pos[1] - 0.5, pos[2]]} distanceFactor={12} style={{ pointerEvents: 'none' }}>
+              <div className="text-yellow-300 text-xs bg-gray-900/80 px-1 rounded">
+                VC{step.vcBefore}→VC{step.vcAfter}
+              </div>
+            </Html>
+          );
+        }
+        return null;
+      })}
+    </>
+  );
+}
+
+function MulticastTreeLines() {
+  const mcastTree = useStore(s => s.mcastTree);
+  if (!mcastTree) return null;
+
+  const lines: { from: [number, number, number]; to: [number, number, number]; direction: string }[] = [];
+
+  function traverse(node: typeof mcastTree) {
+    if (!node) return;
+    for (const child of node.children) {
+      lines.push({
+        from: coordToPosition(node.node),
+        to: coordToPosition(child.target.node),
+        direction: child.direction,
+      });
+      traverse(child.target);
+    }
+  }
+  traverse(mcastTree);
+
+  return (
+    <>
+      {lines.map((line, i) => (
+        <group key={i}>
+          <Line points={[line.from, line.to]} color="#f97316" lineWidth={2.5} />
+          <Html
+            position={[
+              (line.from[0] + line.to[0]) / 2,
+              (line.from[1] + line.to[1]) / 2,
+              (line.from[2] + line.to[2]) / 2,
+            ]}
+            distanceFactor={12}
+            style={{ pointerEvents: 'none' }}
+          >
+            <div className="text-orange-400 text-xs font-bold bg-gray-900/80 px-1 rounded">
+              {line.direction}
+            </div>
+          </Html>
+        </group>
+      ))}
+    </>
+  );
+}
+
+function AnimatedPlayback() {
+  const { p2pRoute, isPlaying, animationSpeed, playbackStep } = useStore();
+  const setPlaybackStep = useStore(s => s.setPlaybackStep);
+  const setIsPlaying = useStore(s => s.setIsPlaying);
+  const timeRef = useRef(0);
+
+  useFrame((_, delta) => {
+    if (!isPlaying || !p2pRoute) return;
+    timeRef.current += delta * animationSpeed;
+    if (timeRef.current > 0.5) {
+      timeRef.current = 0;
+      const nextStep = playbackStep + 1;
+      if (nextStep >= p2pRoute.length) {
+        setIsPlaying(false);
+      } else {
+        setPlaybackStep(nextStep);
+      }
+    }
+  });
+
+  return null;
+}
+
+export default function Scene3D() {
+  const nodes = useMemo(() => generateNodes(), []);
+  const links = useMemo(() => generateLinks(), []);
+  const center = useMemo(() => getCenter(), []);
+  const mode = useStore(s => s.mode);
+
+  const handleNodeClick = useCallback((coord: Coord3D) => {
+    const store = useStore.getState();
+    if (store.mode === 'p2p') {
+      store.selectP2PNode(coord);
+    } else {
+      if (!store.mcastSrc) {
+        store.selectMcastSrc(coord);
+      } else {
+        store.toggleMcastDest(coord);
+      }
+    }
+  }, []);
+
+  return (
+    <Canvas camera={{ position: [12, 10, 12], fov: 50 }}>
+      <ambientLight intensity={0.5} />
+      <pointLight position={[15, 15, 15]} intensity={1} />
+      <pointLight position={[-5, -5, -5]} intensity={0.3} />
+
+      <group position={[-center[0], -center[1], -center[2]]}>
+        {nodes.map(node => (
+          <NodeSphere key={node.gid} node={node} onClick={handleNodeClick} />
+        ))}
+        {links.map((link, i) => (
+          <LinkLine key={i} link={link} />
+        ))}
+        {mode === 'p2p' && <P2PPathLines />}
+        {mode === 'multicast' && <MulticastTreeLines />}
+      </group>
+
+      <AnimatedPlayback />
+      <OrbitControls makeDefault enableDamping dampingFactor={0.1} />
+    </Canvas>
+  );
+}

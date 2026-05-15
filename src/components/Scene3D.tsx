@@ -110,18 +110,7 @@ function LinkLine({ link }: { link: TopoLink }) {
   const toPos = coordToPosition(link.to);
 
   if (link.isWrap) {
-    // For wrap links, draw a curved line going outside the grid
-    const mid = [
-      (fromPos[0] + toPos[0]) / 2,
-      (fromPos[1] + toPos[1]) / 2,
-      (fromPos[2] + toPos[2]) / 2,
-    ] as [number, number, number];
-
-    // Push the midpoint outward
-    const offset = 1.5;
-    if (link.dimension === 'x') mid[0] = (fromPos[0] > toPos[0]) ? fromPos[0] + offset : toPos[0] + offset;
-    if (link.dimension === 'y') mid[1] = (fromPos[1] > toPos[1]) ? fromPos[1] + offset : toPos[1] + offset;
-    if (link.dimension === 'z') mid[2] = (fromPos[2] > toPos[2]) ? fromPos[2] + offset : toPos[2] + offset;
+    const mid = wrapMidpoint(fromPos, toPos, link.dimension);
 
     return (
       <Line

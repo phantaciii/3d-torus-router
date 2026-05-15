@@ -4,14 +4,14 @@ import DebugPanel from './components/DebugPanel';
 
 function App() {
   return (
-    <div className="flex flex-col md:flex-row h-screen w-screen bg-gray-950">
+    <div className="flex flex-col lg:flex-row h-screen w-screen bg-gray-950">
       {/* 3D viewport */}
-      <div className="flex-1 relative min-h-[50vh] md:min-h-0">
+      <div className="flex-1 relative min-h-[50vh] lg:min-h-0">
         <Scene3D />
       </div>
 
-      {/* Right panels - stack vertically on tablet, side by side on desktop */}
-      <div className="flex flex-col md:flex-row md:flex-none overflow-y-auto md:overflow-visible max-h-[50vh] md:max-h-none">
+      {/* Right panels - stack on mobile/tablet, side by side on desktop */}
+      <div className="flex flex-col lg:flex-row lg:flex-none overflow-y-auto lg:overflow-visible max-h-[50vh] lg:max-h-none">
         <DebugPanel />
         <ControlPanel />
       </div>

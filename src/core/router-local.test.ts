@@ -6,6 +6,9 @@ import {
   DEST_LOCAL, DEST_DOWN, DEST_UP, DEST_NORTH, DEST_WEST, DEST_SOUTH, DEST_EAST,
   coordToGlobalId, globalIdToCoord,
 } from './types';
+import type { Port } from './types';
+import p2pVectors from './testdata/p2p-golden-vectors.json';
+import mcastVectors from './testdata/mcast-golden-vectors.json';
 
 function bit(dest: number, pos: number): boolean {
   return (dest & (1 << pos)) !== 0;
@@ -442,5 +445,93 @@ describe('dest[6:0] bit ordering', () => {
     expect(DEST_UP).toBe(2);
     expect(DEST_DOWN).toBe(1);
     expect(DEST_LOCAL).toBe(0);
+  });
+});
+
+interface GoldenVector {
+  routerCoord: { x: number; y: number; z: number };
+  mode: string;
+  dst: { x: number; y: number; z: number };
+  mask: string;
+  inputPort: string;
+  curVC: number;
+  expectedDest: number;
+  expectedNextVC: number;
+}
+
+describe('RTL golden vectors: P2P', () => {
+  const vectors = p2pVectors as GoldenVector[];
+
+  it(`loads ${vectors.length} P2P vectors`, () => {
+    expect(vectors.length).toBe(8192);
+  });
+
+  it('all P2P vectors match RTL output', () => {
+    let mismatches = 0;
+    const failures: string[] = [];
+
+    for (const v of vectors) {
+      const result = computeRouterLocal(
+        v.routerCoord,
+        'p2p',
+        v.dst,
+        0n,
+        v.inputPort as Port,
+        v.curVC,
+      );
+
+      if (result.dest !== v.expectedDest || result.nextVC !== v.expectedNextVC) {
+        mismatches++;
+        if (failures.length < 10) {
+          failures.push(
+            `(${v.routerCoord.x},${v.routerCoord.y},${v.routerCoord.z})->(${v.dst.x},${v.dst.y},${v.dst.z}) VC${v.curVC}: ` +
+            `got dest=${result.dest},vc=${result.nextVC} expected dest=${v.expectedDest},vc=${v.expectedNextVC}`
+          );
+        }
+      }
+    }
+
+    if (mismatches > 0) {
+      expect.fail(`${mismatches} P2P vectors mismatched RTL:\n${failures.join('\n')}`);
+    }
+  });
+});
+
+describe('RTL golden vectors: Multicast', () => {
+  const vectors = mcastVectors as GoldenVector[];
+
+  it(`loads ${vectors.length} multicast vectors`, () => {
+    expect(vectors.length).toBeGreaterThan(0);
+  });
+
+  it('all multicast vectors match RTL output', () => {
+    let mismatches = 0;
+    const failures: string[] = [];
+
+    for (const v of vectors) {
+      const mask = BigInt('0x' + v.mask);
+      const result = computeRouterLocal(
+        v.routerCoord,
+        'multicast',
+        v.dst,
+        mask,
+        v.inputPort as Port,
+        v.curVC,
+      );
+
+      if (result.dest !== v.expectedDest || result.nextVC !== v.expectedNextVC) {
+        mismatches++;
+        if (failures.length < 10) {
+          failures.push(
+            `(${v.routerCoord.x},${v.routerCoord.y},${v.routerCoord.z}) port=${v.inputPort} mask=${v.mask}: ` +
+            `got dest=${result.dest},vc=${result.nextVC} expected dest=${v.expectedDest},vc=${v.expectedNextVC}`
+          );
+        }
+      }
+    }
+
+    if (mismatches > 0) {
+      expect.fail(`${mismatches} multicast vectors mismatched RTL:\n${failures.join('\n')}`);
+    }
   });
 });

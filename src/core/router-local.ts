@@ -31,7 +31,7 @@ export function computeRouterLocal(
   if (mode === 'p2p') {
     return computeP2P(coord, dst, curVC);
   } else {
-    return computeMulticast(coord, mask, inputPort, curVC);
+    return computeMulticast(coord, mask, inputPort);
   }
 }
 
@@ -117,7 +117,6 @@ function computeMulticast(
   coord: Coord3D,
   mask: bigint,
   inputPort: Port,
-  _curVC: number,
 ): RouterLocalResult {
   const { x: XID, y: YID, z: ZID } = coord;
   const iPort = PORT_ID[inputPort];

@@ -281,7 +281,7 @@ export default function ControlPanel() {
   const mode = useStore(s => s.mode);
 
   return (
-    <div className="w-full md:w-72 bg-gray-900 border-t md:border-t-0 md:border-l border-gray-700 p-4 flex flex-col gap-4 overflow-y-auto">
+    <div className="w-full lg:w-72 bg-gray-900 border-t lg:border-t-0 lg:border-l border-gray-700 p-4 flex flex-col gap-4 overflow-y-auto">
       <h2 className="text-lg font-bold text-white">3D Torus Router</h2>
       <ModeSelector />
       {mode === 'p2p' ? <P2PInfo /> : <MulticastInfo />}

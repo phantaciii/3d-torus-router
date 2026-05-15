@@ -225,9 +225,17 @@ function MulticastTreeLines() {
   if (!mcastTree) return null;
 
   const lines: { from: [number, number, number]; to: [number, number, number]; direction: string }[] = [];
+  const fanoutLabels: { pos: [number, number, number]; count: number; coord: string }[] = [];
 
   function traverse(node: typeof mcastTree) {
     if (!node) return;
+    if (node.children.length > 0) {
+      fanoutLabels.push({
+        pos: coordToPosition(node.node),
+        count: node.children.length,
+        coord: `(${node.node.x},${node.node.y},${node.node.z})`,
+      });
+    }
     for (const child of node.children) {
       lines.push({
         from: coordToPosition(node.node),
@@ -258,6 +266,18 @@ function MulticastTreeLines() {
             </div>
           </Html>
         </group>
+      ))}
+      {fanoutLabels.map((label, i) => (
+        <Html
+          key={`fan-${i}`}
+          position={[label.pos[0], label.pos[1] + 0.5, label.pos[2]]}
+          distanceFactor={12}
+          style={{ pointerEvents: 'none' }}
+        >
+          <div className="text-amber-300 text-xs bg-gray-900/80 px-1 rounded border border-amber-500/50">
+            x{label.count}
+          </div>
+        </Html>
       ))}
     </>
   );

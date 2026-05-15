@@ -71,7 +71,7 @@ function MulticastDebug() {
   const rows: { depth: number; node: Coord3D; inPort: string; fanout: number; deliver: boolean; vc: number; dest: number }[] = [];
 
   function traverse(n: MulticastTreeNode, depth: number) {
-    const result = computeRouterLocal(n.node, 'multicast', { x: 0, y: 0, z: 0 }, mcastMask, n.inPort as any, n.vcBefore);
+    const result = computeRouterLocal(n.node, 'multicast', { x: 0, y: 0, z: 0 }, mcastMask, n.inPort, n.vcBefore);
     rows.push({
       depth,
       node: n.node,
@@ -123,7 +123,7 @@ export default function DebugPanel() {
   const mode = useStore(s => s.mode);
 
   return (
-    <div className="w-full md:w-64 bg-gray-900 border-t md:border-t-0 md:border-l border-gray-700 p-3 flex flex-col gap-3 overflow-y-auto">
+    <div className="w-full lg:w-64 bg-gray-900 border-t lg:border-t-0 lg:border-l border-gray-700 p-3 flex flex-col gap-3 overflow-y-auto">
       <h3 className="text-sm font-bold text-white">Router Debug</h3>
       <div className="text-[10px] text-gray-500">
         Per-hop routing decisions

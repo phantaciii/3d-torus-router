@@ -6,8 +6,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-RTL_DIR="/Users/gaolu/claude/ASIC/fix_router/router_rebuild.0427"
-SIM_DIR="/Users/gaolu/claude/ASIC/fix_router/router_rebuild/sim"
+# RTL source paths — override via environment variables if needed
+RTL_DIR="${RTL_DIR:-/Users/gaolu/claude/ASIC/fix_router/router_rebuild.0427}"
+SIM_DIR="${SIM_DIR:-/Users/gaolu/claude/ASIC/fix_router/router_rebuild/sim}"
 OUT_DIR="$PROJECT_DIR/src/core/testdata"
 
 RC_SV="$RTL_DIR/RC.sv"

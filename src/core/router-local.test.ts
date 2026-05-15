@@ -117,6 +117,66 @@ describe('computeRouterLocal P2P', () => {
     expect(r.nextVC).toBe(1);
   });
 
+  // 3->0 wrap promotion (X axis)
+  it('wrap East 3->0 crosses dateline and promotes VC', () => {
+    const r = computeRouterLocal({ x: 3, y: 0, z: 0 }, 'p2p', { x: 0, y: 0, z: 0 }, 0n, 'local', 0);
+    expect(bit(r.dest, DEST_EAST)).toBe(true);
+    expect(r.datelineCrossed).toBe(true);
+    expect(r.nextVC).toBe(1);
+  });
+
+  // Y-axis wrap 3->0 promotion
+  it('wrap North Y: 3->0 crosses dateline and promotes VC', () => {
+    const r = computeRouterLocal({ x: 0, y: 3, z: 0 }, 'p2p', { x: 0, y: 0, z: 0 }, 0n, 'local', 0);
+    expect(bit(r.dest, DEST_NORTH)).toBe(true);
+    expect(r.datelineCrossed).toBe(true);
+    expect(r.nextVC).toBe(1);
+  });
+
+  // Y-axis wrap: also check nextVC (not just datelineCrossed)
+  it('Y wrap South 0->3 crosses dateline and promotes VC', () => {
+    const r = computeRouterLocal({ x: 2, y: 0, z: 0 }, 'p2p', { x: 2, y: 3, z: 0 }, 0n, 'east', 0);
+    expect(bit(r.dest, DEST_SOUTH)).toBe(true);
+    expect(r.datelineCrossed).toBe(true);
+    expect(r.nextVC).toBe(1);
+  });
+
+  // Z-axis wrap tests
+  it('Z wrap Up 3->0 crosses dateline and promotes VC', () => {
+    const r = computeRouterLocal({ x: 0, y: 0, z: 3 }, 'p2p', { x: 0, y: 0, z: 0 }, 0n, 'local', 0);
+    expect(bit(r.dest, DEST_UP)).toBe(true);
+    expect(r.datelineCrossed).toBe(true);
+    expect(r.nextVC).toBe(1);
+  });
+
+  it('Z wrap Down 0->3 crosses dateline and promotes VC', () => {
+    const r = computeRouterLocal({ x: 0, y: 0, z: 0 }, 'p2p', { x: 0, y: 0, z: 3 }, 0n, 'local', 0);
+    expect(bit(r.dest, DEST_DOWN)).toBe(true);
+    expect(r.datelineCrossed).toBe(true);
+    expect(r.nextVC).toBe(1);
+  });
+
+  // Distance-2 tie: opposite polarities for Y and Z
+  it('distance-2 tie Y: (0,2,0) -> (0,0,0) goes South', () => {
+    const r = computeRouterLocal({ x: 0, y: 2, z: 0 }, 'p2p', { x: 0, y: 0, z: 0 }, 0n, 'local', 0);
+    expect(bit(r.dest, DEST_SOUTH)).toBe(true);
+    expect(bit(r.dest, DEST_NORTH)).toBe(false);
+  });
+
+  it('distance-2 tie Z: (0,0,2) -> (0,0,0) goes Down', () => {
+    const r = computeRouterLocal({ x: 0, y: 0, z: 2 }, 'p2p', { x: 0, y: 0, z: 0 }, 0n, 'local', 0);
+    expect(bit(r.dest, DEST_DOWN)).toBe(true);
+    expect(bit(r.dest, DEST_UP)).toBe(false);
+  });
+
+  // At-destination with VC1 preserves VC1
+  it('at destination with VC1: preserves VC1', () => {
+    const r = computeRouterLocal({ x: 2, y: 0, z: 0 }, 'p2p', { x: 2, y: 0, z: 0 }, 0n, 'west', 1);
+    expect(r.dest).toBe(1 << DEST_LOCAL);
+    expect(r.nextVC).toBe(1);
+    expect(r.datelineCrossed).toBe(false);
+  });
+
   // P2P never produces multiple direction bits
   it('all 4096 P2P pairs produce exactly 1 dest bit', () => {
     for (let srcId = 0; srcId < TOTAL_NODES; srcId++) {
@@ -162,6 +222,11 @@ describe('computeRouterLocal Multicast', () => {
     const r = computeRouterLocal({ x: 2, y: 2, z: 2 }, 'multicast', { x: 0, y: 0, z: 0 }, allMask, 'west', 2);
     expect(bit(r.dest, DEST_EAST)).toBe(true);
     expect(bit(r.dest, DEST_WEST)).toBe(false);
+    expect(bit(r.dest, DEST_NORTH)).toBe(true);
+    expect(bit(r.dest, DEST_SOUTH)).toBe(true);
+    expect(bit(r.dest, DEST_UP)).toBe(true);
+    expect(bit(r.dest, DEST_DOWN)).toBe(true);
+    expect(bit(r.dest, DEST_LOCAL)).toBe(true);
   });
 
   it('from North: blocks E, W, North', () => {
@@ -183,6 +248,9 @@ describe('computeRouterLocal Multicast', () => {
     expect(bit(r.dest, DEST_WEST)).toBe(false);
     expect(bit(r.dest, DEST_SOUTH)).toBe(false);
     expect(bit(r.dest, DEST_NORTH)).toBe(true);
+    expect(bit(r.dest, DEST_UP)).toBe(true);
+    expect(bit(r.dest, DEST_DOWN)).toBe(true);
+    expect(bit(r.dest, DEST_LOCAL)).toBe(true);
   });
 
   it('from Up: blocks E, W, N, S, Up', () => {
@@ -200,8 +268,13 @@ describe('computeRouterLocal Multicast', () => {
   it('from Down: blocks E, W, N, S, Down', () => {
     const allMask = (1n << 64n) - 1n;
     const r = computeRouterLocal({ x: 2, y: 2, z: 2 }, 'multicast', { x: 0, y: 0, z: 0 }, allMask, 'down', 2);
+    expect(bit(r.dest, DEST_EAST)).toBe(false);
+    expect(bit(r.dest, DEST_WEST)).toBe(false);
+    expect(bit(r.dest, DEST_NORTH)).toBe(false);
+    expect(bit(r.dest, DEST_SOUTH)).toBe(false);
     expect(bit(r.dest, DEST_UP)).toBe(true);
     expect(bit(r.dest, DEST_DOWN)).toBe(false);
+    expect(bit(r.dest, DEST_LOCAL)).toBe(true);
   });
 
   // AC-6: Multicast always VC2
@@ -259,6 +332,20 @@ describe('computeP2PRoute', () => {
     expect(steps[1].direction).toBe('Local');
   });
 
+  it('VC1 remains sticky through subsequent non-wrap hops', () => {
+    // (0,0,0) -> (3,1,0): wraps West (dateline, VC0->VC1), then routes North (stays VC1)
+    const steps = computeP2PRoute({ x: 0, y: 0, z: 0 }, { x: 3, y: 1, z: 0 });
+    expect(steps[0].direction).toBe('W');
+    expect(steps[0].datelineCrossed).toBe(true);
+    expect(steps[0].vcAfter).toBe(1);
+    // After wrap, VC1 should stick through the Y hop
+    expect(steps[1].direction).toBe('N');
+    expect(steps[1].vcBefore).toBe(1);
+    expect(steps[1].vcAfter).toBe(1);
+    expect(steps[1].datelineCrossed).toBe(false);
+    expect(steps[2].direction).toBe('Local');
+  });
+
   it('all 4096 routes terminate at destination', () => {
     for (let srcId = 0; srcId < TOTAL_NODES; srcId++) {
       const src = globalIdToCoord(srcId);
@@ -308,6 +395,41 @@ describe('computeMulticastTree', () => {
     const tree = computeMulticastTree({ x: 0, y: 0, z: 0 }, 0n);
     expect(tree.children.length).toBe(0);
     expect(tree.deliverLocal).toBe(false);
+  });
+
+  it('delivers to exactly the set of masked destinations (excluding source)', () => {
+    // Source (1,1,1), destinations: (2,1,1), (1,2,1), (1,1,2), (1,1,1) [self]
+    const dests = [
+      { x: 2, y: 1, z: 1 },
+      { x: 1, y: 2, z: 1 },
+      { x: 1, y: 1, z: 2 },
+      { x: 1, y: 1, z: 1 }, // self - should be suppressed at source
+    ];
+    let mask = 0n;
+    for (const d of dests) {
+      mask |= 1n << BigInt(coordToGlobalId(d));
+    }
+    const tree = computeMulticastTree({ x: 1, y: 1, z: 1 }, mask);
+
+    // Collect all delivered nodes
+    const delivered: string[] = [];
+    function collectDelivered(node: typeof tree) {
+      if (node.deliverLocal) {
+        delivered.push(`${node.node.x},${node.node.y},${node.node.z}`);
+      }
+      for (const child of node.children) {
+        collectDelivered(child.target);
+      }
+    }
+    collectDelivered(tree);
+
+    // Source self-delivery suppressed, but transit nodes deliver
+    expect(delivered).toContain('2,1,1');
+    expect(delivered).toContain('1,2,1');
+    expect(delivered).toContain('1,1,2');
+    expect(delivered).not.toContain('1,1,1'); // self-delivery suppressed
+    // No duplicate deliveries
+    expect(new Set(delivered).size).toBe(delivered.length);
   });
 });
 

@@ -144,6 +144,25 @@ function LinkLine({ link }: { link: TopoLink }) {
   );
 }
 
+function isWrapHop(from: Coord3D, to: Coord3D): 'x' | 'y' | 'z' | null {
+  if (Math.abs(from.x - to.x) > 1) return 'x';
+  if (Math.abs(from.y - to.y) > 1) return 'y';
+  if (Math.abs(from.z - to.z) > 1) return 'z';
+  return null;
+}
+
+function wrapMidpoint(from: [number, number, number], to: [number, number, number], dim: 'x' | 'y' | 'z'): [number, number, number] {
+  const mid: [number, number, number] = [
+    (from[0] + to[0]) / 2,
+    (from[1] + to[1]) / 2,
+    (from[2] + to[2]) / 2,
+  ];
+  const offset = 1.5;
+  const idx = dim === 'x' ? 0 : dim === 'y' ? 1 : 2;
+  mid[idx] = Math.max(from[idx], to[idx]) + offset;
+  return mid;
+}
+
 function P2PPathLines() {
   const { p2pRoute, playbackStep } = useStore();
   if (!p2pRoute || p2pRoute.length < 2) return null;
@@ -152,11 +171,25 @@ function P2PPathLines() {
     ? p2pRoute.slice(0, playbackStep + 1)
     : p2pRoute;
 
-  const points: [number, number, number][] = visibleSteps.map(s => coordToPosition(s.node));
+  // Build line segments, curving through a midpoint for wrap hops
+  const segments: { points: [number, number, number][]; isWrap: boolean }[] = [];
+  for (let i = 0; i < visibleSteps.length - 1; i++) {
+    const from = coordToPosition(visibleSteps[i].node);
+    const to = coordToPosition(visibleSteps[i + 1].node);
+    const wrapDim = isWrapHop(visibleSteps[i].node, visibleSteps[i + 1].node);
+    if (wrapDim) {
+      const mid = wrapMidpoint(from, to, wrapDim);
+      segments.push({ points: [from, mid, to], isWrap: true });
+    } else {
+      segments.push({ points: [from, to], isWrap: false });
+    }
+  }
 
   return (
     <>
-      <Line points={points} color="#3b82f6" lineWidth={3} />
+      {segments.map((seg, i) => (
+        <Line key={`seg-${i}`} points={seg.points} color="#3b82f6" lineWidth={3} dashed={seg.isWrap} dashSize={0.15} gapSize={0.1} />
+      ))}
       {visibleSteps.map((step, i) => {
         if (step.direction === 'Local') return null;
         const pos = coordToPosition(step.node);

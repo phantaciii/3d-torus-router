@@ -104,6 +104,10 @@ task send_and_capture;
             @(posedge clk);
             timeout = timeout + 1;
         end
+        if (!o_valid) begin
+            $display("ERROR: o_valid not asserted after 100 cycles");
+            $finish;
+        end
         dest = o_dest;
         next_vc = o_data[255:254];
         @(posedge clk);

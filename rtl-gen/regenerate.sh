@@ -1,14 +1,26 @@
 #!/usr/bin/env bash
 # Regenerate RTL golden vectors from RC.sv using iverilog/vvp.
 # Produces valid JSON files in src/core/testdata/.
-# Usage: ./rtl-gen/regenerate.sh
+#
+# Usage:
+#   RTL_DIR=/path/to/router_rebuild.0427 SIM_DIR=/path/to/router_rebuild/sim ./rtl-gen/regenerate.sh
+#
+# Required environment variables:
+#   RTL_DIR  — directory containing RC.sv
+#   SIM_DIR  — directory containing sync_fifo.sv and axi_register_slice.sv
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-# RTL source paths — override via environment variables if needed
-RTL_DIR="${RTL_DIR:-/Users/gaolu/claude/ASIC/fix_router/router_rebuild.0427}"
-SIM_DIR="${SIM_DIR:-/Users/gaolu/claude/ASIC/fix_router/router_rebuild/sim}"
+
+if [ -z "${RTL_DIR:-}" ] || [ -z "${SIM_DIR:-}" ]; then
+  echo "Error: RTL_DIR and SIM_DIR must be set." >&2
+  echo "  RTL_DIR — directory containing RC.sv" >&2
+  echo "  SIM_DIR — directory containing sync_fifo.sv and axi_register_slice.sv" >&2
+  echo "Example:" >&2
+  echo "  RTL_DIR=/path/to/router_rebuild.0427 SIM_DIR=/path/to/sim ./rtl-gen/regenerate.sh" >&2
+  exit 1
+fi
 OUT_DIR="$PROJECT_DIR/src/core/testdata"
 
 RC_SV="$RTL_DIR/RC.sv"

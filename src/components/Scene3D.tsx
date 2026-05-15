@@ -159,14 +159,8 @@ function wrapMidpoint(from: [number, number, number], to: [number, number, numbe
   ];
   const offset = 1.5;
   const idx = dim === 'x' ? 0 : dim === 'y' ? 1 : 2;
-  // Wrap links connect coord 0 ↔ N-1. Curve outward from the grid:
-  // - If from < to (e.g., 0→3), the wrap goes in the negative direction
-  // - If from > to (e.g., 3→0), the wrap goes in the positive direction
-  if (from[idx] < to[idx]) {
-    mid[idx] = Math.min(from[idx], to[idx]) - offset;
-  } else {
-    mid[idx] = Math.max(from[idx], to[idx]) + offset;
-  }
+  // Curve on the positive side to match LinkLine's wrap link rendering
+  mid[idx] = Math.max(from[idx], to[idx]) + offset;
   return mid;
 }
 

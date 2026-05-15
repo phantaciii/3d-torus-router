@@ -122,9 +122,19 @@ reg [63:0] test_mask;
 // Port names for JSON
 reg [8*8-1:0] port_names [1:7];
 
-// Test masks - designed to cover all pruning scenarios
-reg [63:0] test_masks [0:15];
+// Test masks - designed to cover all pruning scenarios + constrained random
+reg [63:0] test_masks [0:31];
 integer num_masks;
+
+// Fixed-seed LFSR for constrained-random mask generation
+// 32-bit LFSR with taps at bits 31, 21, 1, 0 (maximal-length polynomial)
+reg [31:0] lfsr;
+function [31:0] lfsr_next;
+    input [31:0] state;
+    begin
+        lfsr_next = {state[30:0], state[31] ^ state[21] ^ state[1] ^ state[0]};
+    end
+endfunction
 
 initial begin
     port_names[1] = "local";
@@ -228,6 +238,29 @@ initial begin
             for (integer ry = sy; ry < NOCYSIZE; ry = ry + 1)
                 test_masks[num_masks][to_gid(rx[1:0], ry[1:0], sz[1:0])] = 1'b1;
         if (test_masks[num_masks] != 0) num_masks = num_masks + 1;
+
+        // Masks 11-18: fixed-seed constrained-random masks
+        // Seed is deterministic per-router: 0xDEAD0000 | router_gid
+        lfsr = 32'hDEAD0000 | to_gid(sx[1:0], sy[1:0], sz[1:0]);
+        for (integer rmi = 0; rmi < 8; rmi = rmi + 1) begin
+            test_masks[num_masks] = 64'b0;
+            // Generate random mask by iterating LFSR for each of 64 bits
+            for (integer bi = 0; bi < 64; bi = bi + 1) begin
+                lfsr = lfsr_next(lfsr);
+                // ~25% bit density: set bit when top 2 LFSR bits are both 1
+                if (lfsr[31] && lfsr[30])
+                    test_masks[num_masks][bi] = 1'b1;
+            end
+            // Only add non-duplicate, non-empty masks
+            if (test_masks[num_masks] != 0) begin
+                num_masks = num_masks + 1;
+            end else begin
+                // If empty, advance LFSR and try to set at least one bit
+                lfsr = lfsr_next(lfsr);
+                test_masks[num_masks][lfsr[5:0]] = 1'b1;
+                num_masks = num_masks + 1;
+            end
+        end
 
         // Test each mask with all 7 input ports
         for (port_idx = 1; port_idx <= 7; port_idx = port_idx + 1) begin

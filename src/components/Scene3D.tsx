@@ -101,6 +101,20 @@ function NodeSphere({ node, onClick }: { node: TopoNode; onClick: (coord: Coord3
   );
 }
 
+function bezierArc(from: [number, number, number], mid: [number, number, number], to: [number, number, number], segs = 16): [number, number, number][] {
+  const pts: [number, number, number][] = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const u = 1 - t;
+    pts.push([
+      u * u * from[0] + 2 * u * t * mid[0] + t * t * to[0],
+      u * u * from[1] + 2 * u * t * mid[1] + t * t * to[1],
+      u * u * from[2] + 2 * u * t * mid[2] + t * t * to[2],
+    ]);
+  }
+  return pts;
+}
+
 function LinkLine({ link }: { link: TopoLink }) {
   const showWrapLinks = useStore(s => s.showWrapLinks);
 
@@ -111,12 +125,13 @@ function LinkLine({ link }: { link: TopoLink }) {
 
   if (link.isWrap) {
     const mid = wrapMidpoint(fromPos, toPos, link.dimension);
+    const arcPts = bezierArc(fromPos, mid, toPos);
 
     return (
       <Line
-        points={[fromPos, mid, toPos]}
+        points={arcPts}
         color="#f59e0b"
-        lineWidth={2.5}
+        lineWidth={2}
         dashed
         dashSize={0.2}
         gapSize={0.1}
@@ -169,18 +184,7 @@ function P2PPathLines() {
     const wrapDim = isWrapHop(visibleSteps[i].node, visibleSteps[i + 1].node);
     if (wrapDim) {
       const mid = wrapMidpoint(from, to, wrapDim);
-      // Generate smooth arc through midpoint (quadratic Bezier with 16 segments)
-      const arcPts: [number, number, number][] = [];
-      const steps = 16;
-      for (let s = 0; s <= steps; s++) {
-        const t = s / steps;
-        const u = 1 - t;
-        arcPts.push([
-          u * u * from[0] + 2 * u * t * mid[0] + t * t * to[0],
-          u * u * from[1] + 2 * u * t * mid[1] + t * t * to[1],
-          u * u * from[2] + 2 * u * t * mid[2] + t * t * to[2],
-        ]);
-      }
+      const arcPts = bezierArc(from, mid, to);
       segments.push({ points: arcPts, isWrap: true });
     } else {
       segments.push({ points: [from, to], isWrap: false });

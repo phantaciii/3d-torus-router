@@ -116,9 +116,9 @@ function LinkLine({ link }: { link: TopoLink }) {
       <Line
         points={[fromPos, mid, toPos]}
         color="#f59e0b"
-        lineWidth={1}
+        lineWidth={2.5}
         dashed
-        dashSize={0.15}
+        dashSize={0.2}
         gapSize={0.1}
       />
     );
@@ -128,7 +128,7 @@ function LinkLine({ link }: { link: TopoLink }) {
     <Line
       points={[fromPos, toPos]}
       color="#4b5563"
-      lineWidth={1}
+      lineWidth={1.5}
     />
   );
 }
@@ -146,7 +146,7 @@ function wrapMidpoint(from: [number, number, number], to: [number, number, numbe
     (from[1] + to[1]) / 2,
     (from[2] + to[2]) / 2,
   ];
-  const offset = 1.5;
+  const offset = 2.5;
   const idx = dim === 'x' ? 0 : dim === 'y' ? 1 : 2;
   // Curve on the positive side to match LinkLine's wrap link rendering
   mid[idx] = Math.max(from[idx], to[idx]) + offset;
@@ -169,7 +169,19 @@ function P2PPathLines() {
     const wrapDim = isWrapHop(visibleSteps[i].node, visibleSteps[i + 1].node);
     if (wrapDim) {
       const mid = wrapMidpoint(from, to, wrapDim);
-      segments.push({ points: [from, mid, to], isWrap: true });
+      // Generate smooth arc through midpoint (quadratic Bezier with 16 segments)
+      const arcPts: [number, number, number][] = [];
+      const steps = 16;
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const u = 1 - t;
+        arcPts.push([
+          u * u * from[0] + 2 * u * t * mid[0] + t * t * to[0],
+          u * u * from[1] + 2 * u * t * mid[1] + t * t * to[1],
+          u * u * from[2] + 2 * u * t * mid[2] + t * t * to[2],
+        ]);
+      }
+      segments.push({ points: arcPts, isWrap: true });
     } else {
       segments.push({ points: [from, to], isWrap: false });
     }
@@ -178,7 +190,7 @@ function P2PPathLines() {
   return (
     <>
       {segments.map((seg, i) => (
-        <Line key={`seg-${i}`} points={seg.points} color="#3b82f6" lineWidth={3} dashed={seg.isWrap} dashSize={0.15} gapSize={0.1} />
+        <Line key={`seg-${i}`} points={seg.points} color={seg.isWrap ? '#f59e0b' : '#3b82f6'} lineWidth={seg.isWrap ? 5 : 3} dashed={seg.isWrap} dashSize={0.25} gapSize={0.1} />
       ))}
       {visibleSteps.map((step, i) => {
         if (step.direction === 'Local') return null;
@@ -308,11 +320,11 @@ function CoordAxes() {
     const segs = 24;
     const radius = gridEnd / 2;
     const cx = gridEnd / 2; // center of arc along the axis
-    const bulge = 2.0; // how far the arc extends outside the grid
+    const bulge = 2.5; // matches wrapMidpoint offset
     for (let i = 0; i <= segs; i++) {
       const t = (i / segs) * Math.PI; // 0 to PI
       const along = cx + radius * Math.cos(t); // gridEnd -> 0
-      const out = -bulge * Math.sin(t); // curves outward (negative side)
+      const out = gridEnd + bulge * Math.sin(t); // curves outward on positive side
       if (dim === 'x') pts.push([along, out, 0]);
       else if (dim === 'y') pts.push([0, along, out]);
       else pts.push([0, out, along]);
@@ -358,13 +370,13 @@ function CoordAxes() {
       <Line points={arcPoints('z')} color="#3b82f6" lineWidth={2} dashed dashSize={0.2} gapSize={0.15} />
 
       {/* Wrap arrow labels */}
-      <Html position={[gridEnd / 2, -2.2, 0]} distanceFactor={14} style={{ pointerEvents: 'none' }}>
+      <Html position={[gridEnd / 2, gridEnd + 2.8, 0]} distanceFactor={14} style={{ pointerEvents: 'none' }}>
         <span className="text-red-400/70 text-[10px]">X torus</span>
       </Html>
-      <Html position={[0, gridEnd / 2, -2.2]} distanceFactor={14} style={{ pointerEvents: 'none' }}>
+      <Html position={[0, gridEnd / 2, gridEnd + 2.8]} distanceFactor={14} style={{ pointerEvents: 'none' }}>
         <span className="text-green-400/70 text-[10px]">Y torus</span>
       </Html>
-      <Html position={[0, -2.2, gridEnd / 2]} distanceFactor={14} style={{ pointerEvents: 'none' }}>
+      <Html position={[0, gridEnd + 2.8, gridEnd / 2]} distanceFactor={14} style={{ pointerEvents: 'none' }}>
         <span className="text-blue-400/70 text-[10px]">Z torus</span>
       </Html>
     </>

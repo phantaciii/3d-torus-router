@@ -130,11 +130,10 @@ function LinkLine({ link }: { link: TopoLink }) {
     return (
       <Line
         points={arcPts}
-        color="#f59e0b"
-        lineWidth={2}
-        dashed
-        dashSize={0.2}
-        gapSize={0.1}
+        color="#b8860b"
+        lineWidth={1}
+        transparent
+        opacity={0.4}
       />
     );
   }
@@ -161,10 +160,12 @@ function wrapMidpoint(from: [number, number, number], to: [number, number, numbe
     (from[1] + to[1]) / 2,
     (from[2] + to[2]) / 2,
   ];
-  const offset = 2.5;
-  const idx = dim === 'x' ? 0 : dim === 'y' ? 1 : 2;
-  // Curve on the positive side to match LinkLine's wrap link rendering
-  mid[idx] = Math.max(from[idx], to[idx]) + offset;
+  const offset = 3.0;
+  // Displace PERPENDICULAR to the wrap axis so the arc curves visibly outside the grid
+  // X wraps → curve outward in Y; Y wraps → curve outward in Z; Z wraps → curve outward in X
+  if (dim === 'x') mid[1] = Math.max(from[1], to[1]) + offset;
+  else if (dim === 'y') mid[2] = Math.max(from[2], to[2]) + offset;
+  else mid[0] = Math.max(from[0], to[0]) + offset;
   return mid;
 }
 
@@ -318,24 +319,6 @@ function CoordAxes() {
   const axisEnd = gridEnd + 1.2;
   const origin: [number, number, number] = [axisStart, axisStart, axisStart];
 
-  // Generate wrap-around arc points (semicircle from gridEnd back to 0)
-  const arcPoints = (dim: 'x' | 'y' | 'z'): [number, number, number][] => {
-    const pts: [number, number, number][] = [];
-    const segs = 24;
-    const radius = gridEnd / 2;
-    const cx = gridEnd / 2; // center of arc along the axis
-    const bulge = 2.5; // matches wrapMidpoint offset
-    for (let i = 0; i <= segs; i++) {
-      const t = (i / segs) * Math.PI; // 0 to PI
-      const along = cx + radius * Math.cos(t); // gridEnd -> 0
-      const out = gridEnd + bulge * Math.sin(t); // curves outward on positive side
-      if (dim === 'x') pts.push([along, out, 0]);
-      else if (dim === 'y') pts.push([0, along, out]);
-      else pts.push([0, out, along]);
-    }
-    return pts;
-  };
-
   return (
     <>
       {/* Axis lines */}
@@ -368,21 +351,6 @@ function CoordAxes() {
         <span className="text-blue-400 text-sm font-bold drop-shadow-lg">Z (U/D)</span>
       </Html>
 
-      {/* Torus wrap-around arcs */}
-      <Line points={arcPoints('x')} color="#ef4444" lineWidth={2} dashed dashSize={0.2} gapSize={0.15} />
-      <Line points={arcPoints('y')} color="#22c55e" lineWidth={2} dashed dashSize={0.2} gapSize={0.15} />
-      <Line points={arcPoints('z')} color="#3b82f6" lineWidth={2} dashed dashSize={0.2} gapSize={0.15} />
-
-      {/* Wrap arrow labels */}
-      <Html position={[gridEnd / 2, gridEnd + 2.8, 0]} distanceFactor={14} style={{ pointerEvents: 'none' }}>
-        <span className="text-red-400/70 text-[10px]">X torus</span>
-      </Html>
-      <Html position={[0, gridEnd / 2, gridEnd + 2.8]} distanceFactor={14} style={{ pointerEvents: 'none' }}>
-        <span className="text-green-400/70 text-[10px]">Y torus</span>
-      </Html>
-      <Html position={[0, gridEnd + 2.8, gridEnd / 2]} distanceFactor={14} style={{ pointerEvents: 'none' }}>
-        <span className="text-blue-400/70 text-[10px]">Z torus</span>
-      </Html>
     </>
   );
 }
@@ -407,7 +375,7 @@ export default function Scene3D() {
   }, []);
 
   return (
-    <Canvas camera={{ position: [12, 10, 12], fov: 50 }}>
+    <Canvas camera={{ position: [12, -8, 12], fov: 50, up: [0, 0, 1] }}>
       <ambientLight intensity={0.5} />
       <pointLight position={[15, 15, 15]} intensity={1} />
       <pointLight position={[-5, -5, -5]} intensity={0.3} />

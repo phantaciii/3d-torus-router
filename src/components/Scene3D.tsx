@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { useStore } from '../store';
 import type { Coord3D } from '../core/types';
 import { coordToGlobalId } from '../core/types';
+import { linkKeyToCoords } from '../core/diagnosis';
 import {
   generateNodes, generateLinks, coordToPosition, getCenter,
   type TopoNode, type TopoLink,
@@ -23,7 +24,13 @@ function getNodeColor(
   mcastMask: bigint,
   isOnPath: boolean,
   isOnTree: boolean,
+  diagSymptomGids: Set<number>,
 ): string {
+  if (mode === 'diagnosis') {
+    const gid = coordToGlobalId(coord);
+    if (diagSymptomGids.has(gid)) return '#ec4899'; // pink for symptom nodes
+    return '#6b7280';
+  }
   if (mode === 'p2p') {
     if (p2pSrc && coordsEqual(coord, p2pSrc)) return '#22c55e'; // green
     if (p2pDst && coordsEqual(coord, p2pDst)) return '#ef4444'; // red
@@ -42,7 +49,9 @@ function NodeSphere({ node, onClick }: { node: TopoNode; onClick: (coord: Coord3
   const [hovered, setHovered] = useState(false);
 
   const store = useStore();
-  const { mode, p2pSrc, p2pDst, p2pRoute, mcastSrc, mcastMask, mcastTree, hoveredNode, playbackStep } = store;
+  const { mode, p2pSrc, p2pDst, p2pRoute, mcastSrc, mcastMask, mcastTree, hoveredNode, playbackStep, diagSymptoms } = store;
+
+  const diagSymptomGids = useMemo(() => new Set(diagSymptoms.map(s => s.destGid)), [diagSymptoms]);
 
   const isOnPath = useMemo(() => {
     if (mode !== 'p2p' || !p2pRoute) return false;
@@ -62,7 +71,7 @@ function NodeSphere({ node, onClick }: { node: TopoNode; onClick: (coord: Coord3
     return check(mcastTree);
   }, [mode, mcastTree, node.coord]);
 
-  const color = getNodeColor(node.coord, mode, p2pSrc, p2pDst, mcastSrc, mcastMask, isOnPath, isOnTree);
+  const color = getNodeColor(node.coord, mode, p2pSrc, p2pDst, mcastSrc, mcastMask, isOnPath, isOnTree, diagSymptomGids);
 
   const isHovered = hoveredNode && coordsEqual(hoveredNode, node.coord);
   const scale = hovered || isHovered ? 1.3 : 1;
@@ -313,6 +322,44 @@ function AnimatedPlayback() {
   return null;
 }
 
+function DiagnosisFaultLinks() {
+  const diagResult = useStore(s => s.diagResult);
+  if (!diagResult || diagResult.candidates.length === 0) return null;
+
+  return (
+    <>
+      {diagResult.candidates.slice(0, 5).map((c, i) => {
+        const { from, to } = linkKeyToCoords(c.key);
+        const fromPos = coordToPosition(from);
+        const toPos = coordToPosition(to);
+        const isTop = i === 0;
+        return (
+          <group key={c.key}>
+            <Line
+              points={[fromPos, toPos]}
+              color={isTop ? '#ef4444' : '#f97316'}
+              lineWidth={isTop ? 6 : 3}
+            />
+            <Html
+              position={[
+                (fromPos[0] + toPos[0]) / 2,
+                (fromPos[1] + toPos[1]) / 2 + 0.4,
+                (fromPos[2] + toPos[2]) / 2,
+              ]}
+              distanceFactor={10}
+              style={{ pointerEvents: 'none' }}
+            >
+              <div className={`text-xs font-bold px-1 rounded ${isTop ? 'bg-red-900 text-red-300 border border-red-500' : 'bg-orange-900 text-orange-300'}`}>
+                FAULT {c.dimension.toUpperCase()} ({c.score})
+              </div>
+            </Html>
+          </group>
+        );
+      })}
+    </>
+  );
+}
+
 function CoordAxes() {
   const gridEnd = 7.5; // 3 * SPACING(2.5)
   const axisStart = -1.2;
@@ -365,11 +412,19 @@ export default function Scene3D() {
     const store = useStore.getState();
     if (store.mode === 'p2p') {
       store.selectP2PNode(coord);
-    } else {
+    } else if (store.mode === 'multicast') {
       if (!store.mcastSrc) {
         store.selectMcastSrc(coord);
       } else {
         store.toggleMcastDest(coord);
+      }
+    } else if (store.mode === 'diagnosis') {
+      const gid = coordToGlobalId(coord);
+      const existing = store.diagSymptoms.find(s => s.destGid === gid);
+      if (existing) {
+        store.removeDiagSymptom(gid);
+      } else {
+        store.addDiagSymptom(gid);
       }
     }
   }, []);
@@ -389,6 +444,7 @@ export default function Scene3D() {
         ))}
         {mode === 'p2p' && <P2PPathLines />}
         {mode === 'multicast' && <MulticastTreeLines />}
+        {mode === 'diagnosis' && <DiagnosisFaultLinks />}
         <CoordAxes />
       </group>
 

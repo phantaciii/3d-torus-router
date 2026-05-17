@@ -1,8 +1,12 @@
 import { create } from 'zustand';
 import type { Coord3D, RouteStep, MulticastTreeNode } from '../core/types';
 import { computeP2PRoute, computeMulticastTree } from '../core/path-builder';
+import {
+  buildCoverageMap, diagnoseCombined,
+  type CoverageData, type DiagnosisSymptom, type DiagnosisResult,
+} from '../core/diagnosis';
 
-export type AppMode = 'p2p' | 'multicast';
+export type AppMode = 'p2p' | 'multicast' | 'diagnosis';
 
 export interface AppState {
   mode: AppMode;
@@ -27,6 +31,12 @@ export interface AppState {
   // Preset
   activePreset: string | null;
 
+  // Diagnosis
+  diagSymptoms: DiagnosisSymptom[];
+  diagResult: DiagnosisResult | null;
+  diagCoverage: CoverageData | null;
+  diagInputMode: 'count' | 'sources';
+
   // Actions
   setMode: (mode: AppMode) => void;
   toggleWrapLinks: () => void;
@@ -47,6 +57,14 @@ export interface AppState {
 
   // Presets
   loadPreset: (name: string) => void;
+
+  // Diagnosis actions
+  addDiagSymptom: (destGid: number) => void;
+  updateDiagSymptom: (destGid: number, update: Partial<DiagnosisSymptom>) => void;
+  removeDiagSymptom: (destGid: number) => void;
+  setDiagInputMode: (mode: 'count' | 'sources') => void;
+  runDiagnosis: () => void;
+  clearDiagnosis: () => void;
 }
 
 function coordToGlobalId(c: Coord3D): number {
@@ -75,7 +93,18 @@ export const useStore = create<AppState>((set, get) => ({
   hoveredNode: null,
   activePreset: null,
 
-  setMode: (mode) => set({ mode, playbackStep: -1, isPlaying: false, activePreset: null }),
+  diagSymptoms: [],
+  diagResult: null,
+  diagCoverage: null,
+  diagInputMode: 'count',
+
+  setMode: (mode) => {
+    set({ mode, playbackStep: -1, isPlaying: false, activePreset: null });
+    if (mode === 'diagnosis' && !get().diagCoverage) {
+      const coverage = buildCoverageMap();
+      set({ diagCoverage: coverage });
+    }
+  },
   toggleWrapLinks: () => set((s) => ({ showWrapLinks: !s.showWrapLinks })),
   setAnimationSpeed: (speed) => set({ animationSpeed: speed }),
   setPlaybackStep: (step) => set({ playbackStep: step }),
@@ -156,6 +185,47 @@ export const useStore = create<AppState>((set, get) => ({
       });
     }
   },
+
+  addDiagSymptom: (destGid) => {
+    const { diagSymptoms, diagInputMode } = get();
+    if (diagSymptoms.some(s => s.destGid === destGid)) return;
+    const symptom: DiagnosisSymptom = { destGid };
+    if (diagInputMode === 'count') {
+      symptom.receivedCount = 62; // default: missing 1
+    } else {
+      symptom.missingSources = [];
+    }
+    set({ diagSymptoms: [...diagSymptoms, symptom], diagResult: null });
+  },
+
+  updateDiagSymptom: (destGid, update) => {
+    const { diagSymptoms } = get();
+    set({
+      diagSymptoms: diagSymptoms.map(s =>
+        s.destGid === destGid ? { ...s, ...update } : s
+      ),
+      diagResult: null,
+    });
+  },
+
+  removeDiagSymptom: (destGid) => {
+    const { diagSymptoms } = get();
+    set({
+      diagSymptoms: diagSymptoms.filter(s => s.destGid !== destGid),
+      diagResult: null,
+    });
+  },
+
+  setDiagInputMode: (mode) => set({ diagInputMode: mode, diagSymptoms: [], diagResult: null }),
+
+  runDiagnosis: () => {
+    const { diagCoverage, diagSymptoms } = get();
+    if (!diagCoverage || diagSymptoms.length === 0) return;
+    const result = diagnoseCombined(diagCoverage, diagSymptoms);
+    set({ diagResult: result });
+  },
+
+  clearDiagnosis: () => set({ diagSymptoms: [], diagResult: null }),
 }));
 
 interface Preset {

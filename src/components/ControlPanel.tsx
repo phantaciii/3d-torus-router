@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { useStore, PRESETS } from '../store';
 import type { Coord3D } from '../core/types';
-import { coordToGlobalId } from '../core/types';
+import { coordToGlobalId, globalIdToCoord } from '../core/types';
 import { displayCoord } from '../core/display';
+import { linkKeyToCoords } from '../core/diagnosis';
 
 function coordStr(c: Coord3D | null): string {
   return c ? displayCoord(c) : '-';
@@ -26,6 +28,14 @@ function ModeSelector() {
         }`}
       >
         Multicast
+      </button>
+      <button
+        onClick={() => setMode('diagnosis')}
+        className={`flex-1 px-3 py-1.5 rounded text-sm font-medium transition ${
+          mode === 'diagnosis' ? 'bg-red-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+        }`}
+      >
+        Debug
       </button>
     </div>
   );
@@ -222,6 +232,203 @@ function MaskGrid() {
   );
 }
 
+function DiagnosisInfo() {
+  const {
+    diagSymptoms, diagResult, diagInputMode, diagCoverage,
+    setDiagInputMode, addDiagSymptom, removeDiagSymptom, updateDiagSymptom,
+    runDiagnosis, clearDiagnosis,
+  } = useStore();
+
+  const [nodeInput, setNodeInput] = useState('');
+  const [srcInput, setSrcInput] = useState('');
+
+  const handleAddNode = () => {
+    const gid = parseInt(nodeInput);
+    if (!isNaN(gid) && gid >= 0 && gid < 64) {
+      addDiagSymptom(gid);
+      setNodeInput('');
+    }
+  };
+
+  const handleAddSources = (destGid: number) => {
+    // Parse comma-separated source IDs
+    const ids = srcInput.split(/[,\s]+/).map(s => parseInt(s.trim())).filter(n => !isNaN(n) && n >= 0 && n < 64 && n !== destGid);
+    if (ids.length > 0) {
+      const existing = diagSymptoms.find(s => s.destGid === destGid)?.missingSources || [];
+      const merged = [...new Set([...existing, ...ids])];
+      updateDiagSymptom(destGid, { missingSources: merged });
+      setSrcInput('');
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-between items-center">
+        <h3 className="text-sm font-semibold text-gray-300">Link Diagnosis</h3>
+        <button onClick={clearDiagnosis} className="text-xs text-gray-500 hover:text-gray-300">Clear</button>
+      </div>
+
+      {/* Input mode toggle */}
+      <div className="flex gap-1">
+        <button
+          onClick={() => setDiagInputMode('count')}
+          className={`flex-1 px-2 py-1 rounded text-xs transition ${
+            diagInputMode === 'count' ? 'bg-red-700 text-white' : 'bg-gray-700 text-gray-400 hover:bg-gray-600'
+          }`}
+        >
+          Count Only
+        </button>
+        <button
+          onClick={() => setDiagInputMode('sources')}
+          className={`flex-1 px-2 py-1 rounded text-xs transition ${
+            diagInputMode === 'sources' ? 'bg-red-700 text-white' : 'bg-gray-700 text-gray-400 hover:bg-gray-600'
+          }`}
+        >
+          Specific Sources
+        </button>
+      </div>
+
+      {/* Add node input */}
+      <div className="flex gap-1">
+        <input
+          type="number"
+          min={0}
+          max={63}
+          value={nodeInput}
+          onChange={(e) => setNodeInput(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && handleAddNode()}
+          placeholder="Node ID (0-63)"
+          className="flex-1 bg-gray-800 border border-gray-600 rounded px-2 py-1 text-xs font-mono"
+        />
+        <button
+          onClick={handleAddNode}
+          className="px-3 py-1 bg-red-700 hover:bg-red-600 rounded text-xs font-medium"
+        >
+          Add
+        </button>
+      </div>
+
+      {/* Symptom list */}
+      {diagSymptoms.map(s => {
+        const coord = globalIdToCoord(s.destGid);
+        return (
+          <div key={s.destGid} className="bg-gray-800 rounded p-2 space-y-1.5">
+            <div className="flex justify-between items-center">
+              <span className="text-xs font-mono text-pink-400">
+                Node {displayCoord(coord)} (ID:{s.destGid})
+              </span>
+              <button
+                onClick={() => removeDiagSymptom(s.destGid)}
+                className="text-gray-500 hover:text-gray-300 text-xs"
+              >
+                x
+              </button>
+            </div>
+            {diagInputMode === 'count' ? (
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-gray-500">Received:</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={63}
+                  value={s.receivedCount ?? 63}
+                  onChange={(e) => updateDiagSymptom(s.destGid, { receivedCount: parseInt(e.target.value) || 0 })}
+                  className="w-14 bg-gray-700 border border-gray-600 rounded px-1 py-0.5 text-center font-mono"
+                />
+                <span className="text-gray-500">/ 63</span>
+                <span className="text-red-400">(-{63 - (s.receivedCount ?? 63)})</span>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <div className="flex gap-1">
+                  <input
+                    type="text"
+                    value={srcInput}
+                    onChange={(e) => setSrcInput(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleAddSources(s.destGid)}
+                    placeholder="Missing src IDs: 0,1,2"
+                    className="flex-1 bg-gray-700 border border-gray-600 rounded px-1 py-0.5 text-xs font-mono"
+                  />
+                  <button
+                    onClick={() => handleAddSources(s.destGid)}
+                    className="px-2 py-0.5 bg-red-700 hover:bg-red-600 rounded text-[10px]"
+                  >
+                    Add
+                  </button>
+                </div>
+                {(s.missingSources && s.missingSources.length > 0) && (
+                  <div className="text-[10px] text-red-400">
+                    Missing from: {s.missingSources.sort((a, b) => a - b).map(g => (
+                      <span key={g} className="inline-block bg-red-900 text-red-300 rounded px-1 mr-0.5 mb-0.5 cursor-pointer hover:bg-red-800"
+                        onClick={() => {
+                          const newMissing = s.missingSources!.filter(x => x !== g);
+                          updateDiagSymptom(s.destGid, { missingSources: newMissing });
+                        }}
+                        title={`${displayCoord(globalIdToCoord(g))} - click to remove`}
+                      >
+                        {g}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+
+      {/* Diagnose button */}
+      {diagSymptoms.length > 0 && (
+        <button
+          onClick={runDiagnosis}
+          disabled={!diagCoverage}
+          className="w-full px-3 py-2 bg-red-700 hover:bg-red-600 disabled:bg-gray-700 disabled:text-gray-500 rounded text-sm font-medium transition"
+        >
+          {!diagCoverage ? 'Loading...' : 'Diagnose'}
+        </button>
+      )}
+
+      {/* Results */}
+      {diagResult && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-gray-300">
+            {diagResult.perfectMatch ? 'Fault Found' : 'Candidates'}
+          </h3>
+          {diagResult.candidates.length === 0 ? (
+            <div className="text-xs text-yellow-400">No single-link fault matches these symptoms</div>
+          ) : (
+            diagResult.candidates.slice(0, 5).map((c, i) => {
+              const { from, to } = linkKeyToCoords(c.key);
+              return (
+                <div key={c.key} className={`bg-gray-800 rounded p-2 text-xs space-y-0.5 ${i === 0 ? 'border border-red-500' : ''}`}>
+                  <div className="flex justify-between">
+                    <span className="text-red-400 font-mono font-bold">
+                      {displayCoord(from)} - {displayCoord(to)}
+                    </span>
+                    <span className="text-gray-400">{c.dimension.toUpperCase()}-axis</span>
+                  </div>
+                  <div className="text-gray-400">
+                    Explains {c.score} missing deliveries ({c.totalAffected} total through this link)
+                  </div>
+                </div>
+              );
+            })
+          )}
+          {diagResult.unexplained.length > 0 && (
+            <div className="text-xs text-yellow-400">
+              {diagResult.unexplained.length} deliveries unexplained (possible multi-link fault)
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="text-[10px] text-gray-600">
+        Note: Multicast routing does not use wrap links.
+      </div>
+    </div>
+  );
+}
+
 function Presets() {
   const { activePreset, loadPreset } = useStore();
 
@@ -285,9 +492,11 @@ export default function ControlPanel() {
     <div className="w-full lg:w-72 bg-gray-900 border-t lg:border-t-0 lg:border-l border-gray-700 p-4 flex flex-col gap-4 overflow-y-auto">
       <h2 className="text-lg font-bold text-white">3D Torus Router</h2>
       <ModeSelector />
-      {mode === 'p2p' ? <P2PInfo /> : <MulticastInfo />}
+      {mode === 'p2p' && <P2PInfo />}
+      {mode === 'multicast' && <MulticastInfo />}
       {mode === 'multicast' && <MaskGrid />}
-      <Presets />
+      {mode === 'diagnosis' && <DiagnosisInfo />}
+      {mode !== 'diagnosis' && <Presets />}
       <Controls />
     </div>
   );

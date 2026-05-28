@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Coord3D, RouteStep, MulticastTreeNode } from '../core/types';
+import { TOTAL_NODES } from '../core/types';
 import { computeP2PRoute, computeMulticastTree } from '../core/path-builder';
 import {
   buildCoverageMap, diagnoseCombined,
@@ -60,6 +61,9 @@ export interface AppState {
 
   // Diagnosis actions
   addDiagSymptom: (destGid: number) => void;
+  addDiagSymptoms: (destGids: number[]) => void;
+  addAllDiagSymptoms: () => void;
+  setAllDiagReceivedCount: (receivedCount: number) => void;
   updateDiagSymptom: (destGid: number, update: Partial<DiagnosisSymptom>) => void;
   removeDiagSymptom: (destGid: number) => void;
   setDiagInputMode: (mode: 'count' | 'sources') => void;
@@ -196,6 +200,45 @@ export const useStore = create<AppState>((set, get) => ({
       symptom.missingSources = [];
     }
     set({ diagSymptoms: [...diagSymptoms, symptom], diagResult: null });
+  },
+
+  addDiagSymptoms: (destGids) => {
+    const { diagSymptoms, diagInputMode } = get();
+    const byDest = new Map(diagSymptoms.map(s => [s.destGid, s]));
+    for (const destGid of destGids) {
+      if (destGid < 0 || destGid >= TOTAL_NODES || byDest.has(destGid)) continue;
+      byDest.set(destGid, diagInputMode === 'count'
+        ? { destGid, receivedCount: 62 }
+        : { destGid, missingSources: [] });
+    }
+    set({
+      diagSymptoms: [...byDest.values()].sort((a, b) => a.destGid - b.destGid),
+      diagResult: null,
+    });
+  },
+
+  addAllDiagSymptoms: () => {
+    const { diagSymptoms, diagInputMode } = get();
+    const byDest = new Map(diagSymptoms.map(s => [s.destGid, s]));
+    for (let destGid = 0; destGid < TOTAL_NODES; destGid++) {
+      if (byDest.has(destGid)) continue;
+      byDest.set(destGid, diagInputMode === 'count'
+        ? { destGid, receivedCount: 62 }
+        : { destGid, missingSources: [] });
+    }
+    set({
+      diagSymptoms: [...byDest.values()].sort((a, b) => a.destGid - b.destGid),
+      diagResult: null,
+    });
+  },
+
+  setAllDiagReceivedCount: (receivedCount) => {
+    const clamped = Math.max(0, Math.min(63, receivedCount));
+    const { diagSymptoms } = get();
+    set({
+      diagSymptoms: diagSymptoms.map(s => ({ ...s, receivedCount: clamped })),
+      diagResult: null,
+    });
   },
 
   updateDiagSymptom: (destGid, update) => {

@@ -324,21 +324,23 @@ function AnimatedPlayback() {
 
 function DiagnosisFaultLinks() {
   const diagResult = useStore(s => s.diagResult);
-  if (!diagResult || diagResult.candidates.length === 0) return null;
+  const links = diagResult?.solution?.links.length ? diagResult.solution.links : diagResult?.candidates || [];
+  if (links.length === 0) return null;
 
   return (
     <>
-      {diagResult.candidates.slice(0, 5).map((c, i) => {
+      {links.slice(0, 12).map((c, i) => {
         const { from, to } = linkKeyToCoords(c.key);
         const fromPos = coordToPosition(from);
         const toPos = coordToPosition(to);
-        const isTop = i === 0;
+        const isExactSet = Boolean(diagResult?.solution?.links.length);
+        const isTop = i === 0 && !isExactSet;
         return (
           <group key={c.key}>
             <Line
               points={[fromPos, toPos]}
-              color={isTop ? '#ef4444' : '#f97316'}
-              lineWidth={isTop ? 6 : 3}
+              color={isTop || isExactSet ? '#ef4444' : '#f97316'}
+              lineWidth={isTop || isExactSet ? 5 : 3}
             />
             <Html
               position={[
@@ -349,8 +351,8 @@ function DiagnosisFaultLinks() {
               distanceFactor={10}
               style={{ pointerEvents: 'none' }}
             >
-              <div className={`text-xs font-bold px-1 rounded ${isTop ? 'bg-red-900 text-red-300 border border-red-500' : 'bg-orange-900 text-orange-300'}`}>
-                FAULT {c.dimension.toUpperCase()} ({c.score})
+              <div className={`text-xs font-bold px-1 rounded ${isTop || isExactSet ? 'bg-red-900 text-red-300 border border-red-500' : 'bg-orange-900 text-orange-300'}`}>
+                F{i + 1} {c.dimension.toUpperCase()} ({c.score})
               </div>
             </Html>
           </group>

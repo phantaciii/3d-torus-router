@@ -235,17 +235,41 @@ function MaskGrid() {
 function DiagnosisInfo() {
   const {
     diagSymptoms, diagResult, diagInputMode, diagCoverage,
-    setDiagInputMode, addDiagSymptom, removeDiagSymptom, updateDiagSymptom,
+    setDiagInputMode, addDiagSymptoms, addAllDiagSymptoms, setAllDiagReceivedCount,
+    removeDiagSymptom, updateDiagSymptom,
     runDiagnosis, clearDiagnosis,
   } = useStore();
 
   const [nodeInput, setNodeInput] = useState('');
   const [srcInput, setSrcInput] = useState('');
+  const [bulkReceived, setBulkReceived] = useState('62');
+
+  const parseNodeIds = (input: string): number[] => {
+    const ids = new Set<number>();
+    for (const token of input.split(/[,\s]+/)) {
+      if (!token) continue;
+      const range = token.match(/^(\d+)-(\d+)$/);
+      if (range) {
+        const start = parseInt(range[1]);
+        const end = parseInt(range[2]);
+        const lo = Math.min(start, end);
+        const hi = Math.max(start, end);
+        for (let id = lo; id <= hi; id++) {
+          if (id >= 0 && id < 64) ids.add(id);
+        }
+        continue;
+      }
+
+      const id = parseInt(token);
+      if (!isNaN(id) && id >= 0 && id < 64) ids.add(id);
+    }
+    return [...ids].sort((a, b) => a - b);
+  };
 
   const handleAddNode = () => {
-    const gid = parseInt(nodeInput);
-    if (!isNaN(gid) && gid >= 0 && gid < 64) {
-      addDiagSymptom(gid);
+    const ids = parseNodeIds(nodeInput);
+    if (ids.length > 0) {
+      addDiagSymptoms(ids);
       setNodeInput('');
     }
   };
@@ -291,13 +315,11 @@ function DiagnosisInfo() {
       {/* Add node input */}
       <div className="flex gap-1">
         <input
-          type="number"
-          min={0}
-          max={63}
+          type="text"
           value={nodeInput}
           onChange={(e) => setNodeInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleAddNode()}
-          placeholder="Node ID (0-63)"
+          placeholder="IDs: 2,63 or 10-15"
           className="flex-1 bg-gray-800 border border-gray-600 rounded px-2 py-1 text-xs font-mono"
         />
         <button
@@ -306,7 +328,34 @@ function DiagnosisInfo() {
         >
           Add
         </button>
+        <button
+          onClick={addAllDiagSymptoms}
+          className="px-2 py-1 bg-gray-700 hover:bg-gray-600 rounded text-xs font-medium whitespace-nowrap"
+        >
+          All 64
+        </button>
       </div>
+
+      {diagInputMode === 'count' && diagSymptoms.length > 0 && (
+        <div className="flex items-center gap-1 text-xs">
+          <span className="text-gray-500">Set all:</span>
+          <input
+            type="number"
+            min={0}
+            max={63}
+            value={bulkReceived}
+            onChange={(e) => setBulkReceived(e.target.value)}
+            className="w-14 bg-gray-800 border border-gray-600 rounded px-1 py-0.5 text-center font-mono"
+          />
+          <span className="text-gray-500">/ 63</span>
+          <button
+            onClick={() => setAllDiagReceivedCount(parseInt(bulkReceived) || 0)}
+            className="ml-auto px-2 py-0.5 bg-gray-700 hover:bg-gray-600 rounded text-[10px]"
+          >
+            Apply
+          </button>
+        </div>
+      )}
 
       {/* Symptom list */}
       {diagSymptoms.map(s => {
@@ -392,31 +441,89 @@ function DiagnosisInfo() {
       {diagResult && (
         <div className="space-y-2">
           <h3 className="text-sm font-semibold text-gray-300">
-            {diagResult.perfectMatch ? 'Fault Found' : 'Candidates'}
+            {diagResult.perfectMatch ? 'Fault Set Found' : 'Fault Set Candidates'}
           </h3>
-          {diagResult.candidates.length === 0 ? (
-            <div className="text-xs text-yellow-400">No single-link fault matches these symptoms</div>
-          ) : (
-            diagResult.candidates.slice(0, 5).map((c, i) => {
-              const { from, to } = linkKeyToCoords(c.key);
-              return (
-                <div key={c.key} className={`bg-gray-800 rounded p-2 text-xs space-y-0.5 ${i === 0 ? 'border border-red-500' : ''}`}>
-                  <div className="flex justify-between">
-                    <span className="text-red-400 font-mono font-bold">
-                      {displayCoord(from)} - {displayCoord(to)}
-                    </span>
-                    <span className="text-gray-400">{c.dimension.toUpperCase()}-axis</span>
-                  </div>
-                  <div className="text-gray-400">
-                    Explains {c.score} missing deliveries ({c.totalAffected} total through this link)
-                  </div>
+          {diagResult.solution && (
+            <div className="bg-gray-800 rounded p-2 text-xs space-y-1">
+              <div className="flex justify-between">
+                <span className="text-gray-500">Selected links:</span>
+                <span className="font-mono text-red-300">{diagResult.solution.links.length}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Covered:</span>
+                <span className="font-mono text-gray-300">
+                  {diagResult.solution.covered}/{diagResult.solution.totalMissing}
+                </span>
+              </div>
+              {diagResult.solution.overExplained.length > 0 && (
+                <div className="text-yellow-400">
+                  {diagResult.solution.overExplained.length} extra deliveries would also be lost
                 </div>
-              );
-            })
+              )}
+            </div>
+          )}
+          {diagResult.candidates.length === 0 ? (
+            <div className="text-xs text-yellow-400">
+              No exact link fault matches these observations
+            </div>
+          ) : (
+            <>
+              {diagResult.solution && diagResult.solution.links.length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-xs font-semibold text-gray-400">Selected Fault Set</div>
+                  {diagResult.solution.links.map((c, i) => {
+                    const { from, to } = linkKeyToCoords(c.key);
+                    return (
+                      <div key={c.key} className="bg-gray-800 rounded p-2 text-xs space-y-0.5 border border-red-500">
+                        <div className="flex justify-between gap-2">
+                          <span className="text-red-400 font-mono font-bold">
+                            F{i + 1}: {displayCoord(from)} - {displayCoord(to)}
+                          </span>
+                          <span className="text-gray-400 whitespace-nowrap">{c.dimension.toUpperCase()}-axis</span>
+                        </div>
+                        <div className="text-gray-400">
+                          Affects {c.score} matching deliveries ({c.totalAffected} total through this link)
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs font-semibold text-gray-400">
+                  <span>Exact Link Error Candidates</span>
+                  <span>{diagResult.candidates.length}</span>
+                </div>
+                <div className="space-y-1 max-h-80 overflow-y-auto pr-1">
+                  {diagResult.candidates.map((c) => {
+                    const { from, to } = linkKeyToCoords(c.key);
+                    const isSelected = diagResult.solution?.links.some(link => link.key === c.key);
+                    return (
+                      <div key={c.key} className={`bg-gray-800 rounded p-2 text-xs space-y-0.5 ${isSelected ? 'border border-red-500' : ''}`}>
+                        <div className="flex justify-between gap-2">
+                          <span className="text-red-400 font-mono font-bold">
+                            {displayCoord(from)} - {displayCoord(to)}
+                          </span>
+                          <span className="text-gray-400 whitespace-nowrap">{c.dimension.toUpperCase()}-axis</span>
+                        </div>
+                        <div className="text-gray-400">
+                          Affects {c.score} matching deliveries ({c.totalAffected} total through this link)
+                        </div>
+                        {(c.overExplainedCount || 0) > 0 && (
+                          <div className="text-yellow-400">
+                            +{c.overExplainedCount} extra deliveries
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
           )}
           {diagResult.unexplained.length > 0 && (
             <div className="text-xs text-yellow-400">
-              {diagResult.unexplained.length} deliveries unexplained (possible multi-link fault)
+              {diagResult.unexplained.length} deliveries unresolved
             </div>
           )}
         </div>
